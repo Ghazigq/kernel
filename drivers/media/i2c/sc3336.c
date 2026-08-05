@@ -165,6 +165,7 @@ struct sc3336 {
 	bool			has_init_exp;
 	bool			is_thunderboot;
 	bool			is_first_streamoff;
+	bool			clk_enabled;
 	struct preisp_hdrae_exp_s init_hdrae_exp;
 };
 
@@ -1138,6 +1139,7 @@ static int __sc3336_power_on(struct sc3336 *sc3336)
 		dev_err(dev, "Failed to enable xvclk\n");
 		return ret;
 	}
+	sc3336->clk_enabled = true;
 
 	if (sc3336->is_thunderboot)
 		return 0;
@@ -1172,6 +1174,7 @@ static int __sc3336_power_on(struct sc3336 *sc3336)
 
 disable_clk:
 	clk_disable_unprepare(sc3336->xvclk);
+	sc3336->clk_enabled = false;
 
 	return ret;
 }
@@ -1181,7 +1184,10 @@ static void __sc3336_power_off(struct sc3336 *sc3336)
 	int ret;
 	struct device *dev = &sc3336->client->dev;
 
-	clk_disable_unprepare(sc3336->xvclk);
+	if (sc3336->clk_enabled) {
+		clk_disable_unprepare(sc3336->xvclk);
+		sc3336->clk_enabled = false;
+	}
 	if (sc3336->is_thunderboot) {
 		if (sc3336->is_first_streamoff) {
 			sc3336->is_thunderboot = false;
@@ -1193,7 +1199,10 @@ static void __sc3336_power_off(struct sc3336 *sc3336)
 
 	if (!IS_ERR(sc3336->pwdn_gpio))
 		gpiod_set_value_cansleep(sc3336->pwdn_gpio, 0);
-	clk_disable_unprepare(sc3336->xvclk);
+	if (sc3336->clk_enabled) {
+		clk_disable_unprepare(sc3336->xvclk);
+		sc3336->clk_enabled = false;
+	}
 	if (!IS_ERR(sc3336->reset_gpio))
 		gpiod_set_value_cansleep(sc3336->reset_gpio, 0);
 	if (!IS_ERR_OR_NULL(sc3336->pins_sleep)) {
